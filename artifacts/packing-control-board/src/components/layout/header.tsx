@@ -23,9 +23,6 @@ export function Header({
 }: HeaderProps) {
   const { user, logout } = useAuth();
 
-const isEmbedded =
-    typeof window !== "undefined" && window.self !== window.top;
-
   return (
     <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex items-center gap-3">
@@ -68,21 +65,15 @@ const isEmbedded =
             SYSTEM
           </button>
         </div>
-        {!isEmbedded && (
         <div className="flex items-center gap-2 border-l border-border pl-3">
           <div className="max-w-40 text-right leading-tight">
-            <div
-              className="truncate text-[11px] font-semibold text-foreground"
-              title={user.email}
-            >
+            <div className="truncate text-[11px] font-semibold text-foreground" title={user.email}>
               {user.displayName}
             </div>
-
             <div className="text-[9px] font-bold uppercase tracking-wider text-primary">
               {user.role}
             </div>
           </div>
-
           <button
             type="button"
             onClick={logout}
@@ -91,7 +82,6 @@ const isEmbedded =
             Sign out
           </button>
         </div>
-        )}
       </div>
     </div>
   );

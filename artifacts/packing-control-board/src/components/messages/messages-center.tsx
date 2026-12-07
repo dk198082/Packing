@@ -6,7 +6,7 @@ import { useMessagesData } from './use-messages';
 import { MessageComposer } from './message-composer';
 import { MessageItem, type ConfirmAction } from './message-item';
 import { MessagePopup } from './message-popup';
-import { LATER_MS, errorText, isLegacy, isPendingIncoming } from './message-utils';
+import { errorText, isLegacy, pendingIncomingMessages } from './message-utils';
 
 /** Header Messages button, Messages window, and automatic popup for incoming messages. */
 export function MessagesCenter() {
@@ -16,30 +16,26 @@ export function MessagesCenter() {
   const data = useMessagesData(entraOid, isEditor, open);
   const [ackPending, setAckPending] = useState<Record<string, boolean>>({});
   const [ackErrors, setAckErrors] = useState<Record<string, string>>({});
-  const [laterUntil, setLaterUntil] = useState(0);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // Keep drafts here so an incoming popup can interrupt the window without losing typed text.
+  const [draft, setDraft] = useState('');
+  const [recipientId, setRecipientId] = useState('');
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Reset per-account UI state on account switch.
   useEffect(() => {
-    setOpen(false); setAckErrors({}); setAckPending({}); setLaterUntil(0); setConfirm(null);
+    setOpen(false); setAckErrors({}); setAckPending({}); setConfirm(null);
+    setDraft(''); setRecipientId('');
   }, [entraOid]);
-
-  useEffect(() => {
-    if (laterUntil <= nowMs) return;
-    const t = window.setTimeout(() => setNowMs(Date.now()), laterUntil - nowMs + 50);
-    return () => window.clearTimeout(t);
-  }, [laterUntil, nowMs]);
 
   const q = data.messagesQuery;
   const messages = useMemo(() => [...(q.data?.messages ?? [])]
     .filter(m => !isLegacy(m) || m.authorId === entraOid)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [q.data, entraOid]);
-  const pendingIncoming = messages.filter(m => isPendingIncoming(m, entraOid));
-  const oldestPending = pendingIncoming[pendingIncoming.length - 1] ?? null;
-  const snoozed = laterUntil > nowMs;
-  const popupMessage = !open && !snoozed ? oldestPending : null;
+  const pendingIncoming = pendingIncomingMessages(messages, entraOid);
+  // Incoming messages take priority even if the Messages window is already open.
+  // Only a recorded recipient OK (or a server-side removal) removes a message from this queue.
+  const popupMessage = pendingIncoming[0] ?? null;
 
   async function handleOk(id: string) {
     if (ackPending[id]) return;
@@ -58,8 +54,7 @@ export function MessagesCenter() {
     if (!isEditor || !confirm || data.actionPending) return;
     setActionError(null);
     try {
-      if (confirm.action === 'reset') await data.reset(confirm.message.id);
-      else await data.remove(confirm.message.id);
+      await data.remove(confirm.message.id);
       setConfirm(null);
     } catch (e) {
       setActionError(errorText(e, 'Change was not saved. Retry.'));
@@ -81,10 +76,9 @@ export function MessagesCenter() {
       <MessagePopup message={popupMessage} remaining={pendingIncoming.length}
         pending={popupMessage ? !!ackPending[popupMessage.id] : false}
         error={popupMessage ? ackErrors[popupMessage.id] ?? null : null}
-        onOk={id => void handleOk(id)}
-        onLater={() => { const n = Date.now(); setNowMs(n); setLaterUntil(n + LATER_MS); }} />
+        onOk={id => void handleOk(id)} />
 
-      <Dialog open={open} onOpenChange={o => { if (!o && !data.actionPending) { setOpen(false); setConfirm(null); } }}>
+      <Dialog open={open && !popupMessage} onOpenChange={o => { if (!o && !data.actionPending) { setOpen(false); setConfirm(null); } }}>
         <DialogContent className="flex max-h-[88dvh] max-w-2xl flex-col gap-2 bg-card p-4" data-testid="dialog-messages">
           <div className="flex items-center gap-2 pr-6">
             <MessageSquare className="h-4 w-4 text-primary" />
@@ -94,17 +88,18 @@ export function MessagesCenter() {
           <DialogDescription className="text-xs text-muted-foreground">
             {isEditor ? 'Send a message to one person. It pops up on their board until they press OK.' : 'Read-only access: you can OK messages sent to you. Only Read/Write users can send.'}
           </DialogDescription>
-          {isEditor && <MessageComposer data={data} entraOid={entraOid} />}
+          {isEditor && <MessageComposer data={data} entraOid={entraOid}
+            draft={draft} setDraft={setDraft} recipientId={recipientId} setRecipientId={setRecipientId} />}
 
           {confirm && (
             <div className="space-y-2 rounded-sm border-2 border-destructive/60 bg-background p-2" role="alertdialog" aria-label="Confirm message change" data-testid="panel-confirm-message-action">
-              <p className="text-sm font-semibold">{confirm.action === 'reset' ? 'Un-check this message? The recipient will see it as New again.' : 'Remove this DONE message for sender and recipient?'}</p>
+              <p className="text-sm font-semibold">Remove this DONE message for sender and recipient?</p>
               <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{confirm.message.content}</p>
               {actionError && <p className="text-xs text-destructive" role="alert">{actionError}</p>}
               <div className="flex justify-end gap-2 text-xs">
                 <button type="button" disabled={data.actionPending} onClick={() => { setConfirm(null); setActionError(null); }} className="rounded-sm border border-border px-3 py-1 font-bold uppercase disabled:opacity-50" data-testid="button-cancel-message-action">Cancel</button>
                 <button type="button" disabled={data.actionPending} onClick={() => void handleConfirmed()} className="rounded-sm bg-destructive px-3 py-1 font-bold uppercase text-destructive-foreground disabled:opacity-50" data-testid="button-confirm-message-action">
-                  {data.actionPending ? 'Saving' : confirm.action === 'reset' ? 'Make New' : 'Remove'}
+                  {data.actionPending ? 'Saving' : 'Remove'}
                 </button>
               </div>
             </div>

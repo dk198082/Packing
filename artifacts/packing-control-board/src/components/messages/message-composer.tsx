@@ -3,9 +3,16 @@ import { RefreshCw, Send } from 'lucide-react';
 import type { MessagesData } from './use-messages';
 import { MAX_LEN, errorText } from './message-utils';
 
-export function MessageComposer({ data, entraOid }: { data: MessagesData; entraOid: string }) {
-  const [draft, setDraft] = useState('');
-  const [recipientId, setRecipientId] = useState('');
+interface Props {
+  data: MessagesData;
+  entraOid: string;
+  draft: string;
+  setDraft: (value: string) => void;
+  recipientId: string;
+  setRecipientId: (value: string) => void;
+}
+
+export function MessageComposer({ data, entraOid, draft, setDraft, recipientId, setRecipientId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const q = data.recipientsQuery;
   const recipients = (q.data?.recipients ?? []).filter(r => r.userId !== entraOid);
@@ -45,7 +52,7 @@ export function MessageComposer({ data, entraOid }: { data: MessagesData; entraO
             No recipients yet. Users appear here after they sign in to the board.
           </p>
         ) : (
-          <select id="message-recipient" value={recipientId} onChange={e => { setRecipientId(e.target.value); setError(null); }}
+          <select id="message-recipient" value={recipientId} disabled={data.createPending} onChange={e => { setRecipientId(e.target.value); setError(null); }}
             aria-label="Message recipient" data-testid="select-recipient"
             className="h-7 min-w-0 flex-1 rounded-sm border border-input bg-background px-1.5 text-sm text-foreground focus:border-primary focus:outline-none">
             <option value="">Select recipient</option>

@@ -1,8 +1,8 @@
-import { Check, RefreshCw, Trash2, Undo2 } from 'lucide-react';
+import { Check, RefreshCw, Trash2 } from 'lucide-react';
 import type { PackingMessage } from '@workspace/api-client-react';
 import { formatStamp, isLegacy, isPendingIncoming, recipientAck } from './message-utils';
 
-export type ConfirmAction = { message: PackingMessage; action: 'reset' | 'remove' };
+export type ConfirmAction = { message: PackingMessage; action: 'remove' };
 
 interface Props {
   m: PackingMessage;
@@ -64,11 +64,6 @@ export function MessageItem({ m, entraOid, isEditor, ackPending, ackError, disab
           )}
           {isEditor && done && (
             <>
-              <button type="button" disabled={disabled} onClick={() => onConfirm({ message: m, action: 'reset' })}
-                className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-1 font-bold hover:border-primary hover:text-primary disabled:opacity-50"
-                aria-label="Un-check message" data-testid={`button-reset-${m.id}`}>
-                <Undo2 className="h-3 w-3" /> Un-check
-              </button>
               <button type="button" disabled={disabled} onClick={() => onConfirm({ message: m, action: 'remove' })}
                 className="inline-flex items-center gap-1 rounded-sm border border-destructive/60 px-2 py-1 font-bold text-destructive hover:bg-destructive/10 disabled:opacity-50"
                 aria-label="Remove DONE message" data-testid={`button-remove-${m.id}`}>

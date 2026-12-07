@@ -1,7 +1,6 @@
 import type { PackingMessage, PackingMessagesResponse } from '@workspace/api-client-react';
 
 export const MAX_LEN = 200;
-export const LATER_MS = 2 * 60_000;
 
 const stampFormat = new Intl.DateTimeFormat(undefined, {
   weekday: 'short', year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit',
@@ -35,6 +34,12 @@ export function isLegacy(m: PackingMessage): boolean {
 /** Incoming directed message to me that I have not yet OK'd. Never my own. */
 export function isPendingIncoming(m: PackingMessage, oid: string): boolean {
   return m.recipientId === oid && m.authorId !== oid && !m.acknowledgments.some(a => a.userId === oid);
+}
+
+/** Every unacknowledged incoming message stays queued, oldest first, without dismissal state. */
+export function pendingIncomingMessages(messages: PackingMessage[], oid: string): PackingMessage[] {
+  return messages.filter(message => isPendingIncoming(message, oid))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
 }
 
 /** Recipient's acknowledgment for a directed message. */
