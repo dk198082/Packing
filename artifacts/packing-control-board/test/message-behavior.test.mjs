@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  isPendingIncoming, recipientAck, mergeMessage, isLegacy, errorText,
+  isPendingIncoming, pendingIncomingMessages, recipientAck, mergeMessage, isLegacy, errorText,
 } from '../src/components/messages/message-utils.ts';
 
 const message = {
@@ -10,6 +10,22 @@ const message = {
   acknowledgments: [],
 };
 const acknowledgment = { userId: 'recipient', displayName: 'Recipient', acknowledgedAt: '2026-11-05T15:01:00Z' };
+
+test('every arrival stays queued oldest first until its own OK, including subsequent messages', () => {
+  const next = { ...message, id: 'next-message', createdAt: '2026-11-05T15:02:00Z' };
+  const source = [next, message];
+  assert.deepEqual(pendingIncomingMessages(source, 'recipient'), [message, next]);
+  assert.deepEqual(source, [next, message], 'queue sorting must not change menu data');
+  // Re-polls and a failed OK leave the message in place: no local snooze/dismissal state.
+  assert.deepEqual(pendingIncomingMessages(source, 'recipient'), [message, next]);
+  const firstDone = { ...message, acknowledgments: [acknowledgment] };
+  assert.deepEqual(pendingIncomingMessages([next, firstDone], 'recipient'), [next]);
+  const bothDone = [firstDone, { ...next, acknowledgments: [acknowledgment] }];
+  assert.deepEqual(pendingIncomingMessages(bothDone, 'recipient'), []);
+  const fresh = { ...next, id: 'fresh-message', createdAt: '2026-11-05T15:03:00Z' };
+  assert.deepEqual(pendingIncomingMessages([...bothDone, fresh], 'recipient'), [fresh]);
+  assert.deepEqual(pendingIncomingMessages([message, next, fresh], 'sender'), []);
+});
 
 test('new directed messages alert only their selected recipient, never sender or unrelated users', () => {
   assert.equal(isPendingIncoming(message, 'recipient'), true);
@@ -23,7 +39,6 @@ test('recipient OK removes New and retains an exact named/timestamped receipt fo
   const done = { ...message, acknowledgments: [acknowledgment] };
   assert.equal(isPendingIncoming(done, 'recipient'), false);
   assert.deepEqual(recipientAck(done), acknowledgment);
-  assert.equal(isPendingIncoming({ ...done, acknowledgments: [] }, 'recipient'), true, 'un-check must alert again');
   const wrongAck = { ...acknowledgment, userId: 'sender' };
   assert.equal(recipientAck({ ...message, acknowledgments: [wrongAck] }), null);
   assert.equal(isPendingIncoming({ ...message, acknowledgments: [wrongAck] }, 'recipient'), true);

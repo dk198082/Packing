@@ -25,31 +25,57 @@ test('pending incoming derived from recipient and own ack, never own message', (
   assert.doesNotMatch(all, /localStorage|sessionStorage/);
 });
 
-test('popup suppressed while window open; Later resurfaces', () => {
-  assert.match(center, /!open && !snoozed \? oldestPending : null/);
-  assert.match(utils, /LATER_MS = 2 \* 60_000/);
+test('every pending message pops up, including arrivals while Messages is open; no Later or dismiss controls', () => {
+  assert.match(center, /const popupMessage = pendingIncoming\[0\] \?\? null/);
+  assert.match(center, /<Dialog open=\{open && !popupMessage\}/);
+  assert.doesNotMatch(all, /LATER_MS|laterUntil|snoozed|onLater|button-popup-later/);
+  assert.match(popup, /showCloseButton=\{false\}/);
+  for (const event of ['onEscapeKeyDown', 'onPointerDownOutside', 'onInteractOutside']) {
+    assert.ok(popup.includes(`${event}={event => event.preventDefault()}`));
+  }
+  assert.match(popup, /<Dialog open=\{message !== null\}>/);
   assert.match(popup, /text-red-400/);
+});
+
+test('multiple-message count is a prominent, readable badge', () => {
+  assert.match(popup, /remaining > 1/);
+  assert.match(popup, /data-testid="text-more-messages"/);
+  assert.match(popup, /bg-red-700 px-2 py-1 font-mono text-xs font-extrabold/);
+  assert.match(popup, /\+\{remaining - 1\} more/);
 });
 
 test('queries scoped per account and keep polling', () => {
   assert.match(hook, /\[\.\.\.getGetPackingMessagesQueryKey\(\), entraOid\]/);
   assert.match(hook, /\[\.\.\.getGetMessageRecipientsQueryKey\(\), entraOid\]/);
   assert.match(hook, /refetchInterval: 10_000/);
+  assert.match(hook, /refetchIntervalInBackground: true/);
+  assert.match(hook, /refetchOnReconnect: 'always'/);
+  assert.match(hook, /refetchOnWindowFocus: 'always'/);
   assert.match(hook, /enabled: isEditor && windowOpen/);
   assert.match(hook, /removeQueries/);
+});
+
+test('incoming popups preserve interrupted message drafts and do not hide on failed OK', () => {
+  assert.match(center, /const \[draft, setDraft\] = useState\(''\)/);
+  assert.match(center, /draft=\{draft\} setDraft=\{setDraft\}/);
+  assert.doesNotMatch(composer, /const \[draft, setDraft\] = useState/);
+  assert.match(center, /await data\.ack\(id\)/);
+  assert.match(center, /OK could not be recorded\. Retry\./);
+  assert.doesNotMatch(center, /dismissed|setPopupMessage|setPendingIncoming/);
 });
 
 test('editor-only send with recipient; 200 limit; empty recipients explained', () => {
   assert.match(center, /isEditor && <MessageComposer/);
   assert.match(utils, /MAX_LEN = 200/);
   assert.match(composer, /Users appear here after they sign in/);
-  assert.match(hook, /data: \{ content, recipientId \}/);
+  assert.match(hook, /data: \{ content, recipientId, clientRequestId \}/);
 });
 
-test('legacy messages author-only, labelled, no popup; reset/remove confirmed', () => {
+test('legacy messages author-only, labelled, no popup; removal confirmed and Un-check removed', () => {
   assert.match(center, /!isLegacy\(m\) \|\| m\.authorId === entraOid/);
   assert.match(item, /Previous board message/);
   assert.match(item, /isEditor && done/);
   assert.ok(center.includes('data-testid="button-confirm-message-action"'));
+  assert.doesNotMatch(all, /Un-check|Make New|useResetPackingMessage|resetMessage|data\.reset|button-reset-/);
   assert.doesNotMatch(all, /archive|history|needs[\s_-]*my[\s_-]*ok/i);
 });
